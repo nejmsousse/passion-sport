@@ -962,15 +962,20 @@
   let currentPhotos = [];
   let currentPhotoIdx = 0;
 
+  function openLightboxByKey(key, idx) {
+    openLightbox(photoRegistry[key], idx);
+  }
+
   function openLightbox(photos, idx) {
     currentPhotos = photos;
     currentPhotoIdx = idx;
     const lb = document.getElementById('lightbox');
     lb.style.display = 'flex';
     document.getElementById('lightbox-img').src = photos[idx];
-    document.getElementById('lightbox-counter').textContent = `${idx+1} / ${photos.length}`;
-    document.getElementById('lightbox').querySelector('button:nth-child(2)').style.display = photos.length > 1 ? 'block' : 'none';
-    document.getElementById('lightbox').querySelector('button:nth-child(3)').style.display = photos.length > 1 ? 'block' : 'none';
+    document.getElementById('lightbox-counter').textContent = (idx+1) + ' / ' + photos.length;
+    const btns = lb.querySelectorAll('button');
+    btns[1].style.display = photos.length > 1 ? 'block' : 'none';
+    btns[2].style.display = photos.length > 1 ? 'block' : 'none';
   }
 
   function closeLightbox(e) {
@@ -999,12 +1004,24 @@
     if (e.key === 'Escape') lb.style.display = 'none';
   });
 
+  // Global photo registry to avoid JSON-in-HTML escaping issues
+  const photoRegistry = {};
+  let photoRegistryIdx = 0;
+
+  function registerPhotos(photos) {
+    const key = 'p' + (photoRegistryIdx++);
+    photoRegistry[key] = photos;
+    return key;
+  }
+
   function buildGalleryHtml(photos, icon) {
     if (!photos || photos.length === 0) return `<div class="podium-img-placeholder">${icon}</div>`;
-    const photosJson = JSON.stringify(photos).replace(/"/g, '&quot;');
-    if (photos.length === 1) return `<div class="photo-gallery-wrap" onclick='openLightbox(${JSON.stringify(photos).replace(/'/g,"\\'")} ,0)'><img src="${photos[0]}" style="width:100%;height:200px;object-fit:cover;display:block;" /></div>`;
-    const thumbs = photos.slice(1,4).map((p,i) => `<img src="${p}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in;" onclick='event.stopPropagation();openLightbox(${JSON.stringify(photos).replace(/'/g,"\\'")} ,${i+1})' />`).join('');
-    return `<div class="photo-gallery-wrap" onclick='openLightbox(${JSON.stringify(photos).replace(/'/g,"\\'")} ,0)'><div style="display:grid;grid-template-columns:2fr 1fr;height:200px;gap:2px;"><img src="${photos[0]}" style="width:100%;height:100%;object-fit:cover;grid-row:span 2;cursor:zoom-in;" /><div style="display:grid;gap:2px;">${thumbs}</div></div></div>`;
+    const key = registerPhotos(photos);
+    if (photos.length === 1) {
+      return `<div class="photo-gallery-wrap" onclick="openLightboxByKey('${key}',0)"><img src="${photos[0]}" style="width:100%;height:200px;object-fit:cover;display:block;" /></div>`;
+    }
+    const thumbs = photos.slice(1,4).map((p,i) => `<img src="${p}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in;" onclick="event.stopPropagation();openLightboxByKey('${key}',${i+1})" />`).join('');
+    return `<div class="photo-gallery-wrap" onclick="openLightboxByKey('${key}',0)"><div style="display:grid;grid-template-columns:2fr 1fr;height:200px;gap:2px;"><img src="${photos[0]}" style="width:100%;height:100%;object-fit:cover;grid-row:span 2;" /><div style="display:grid;gap:2px;">${thumbs}</div></div></div>`;
   }
 
   function supprimerPodium(idx) {
