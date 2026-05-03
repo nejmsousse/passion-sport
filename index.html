@@ -909,50 +909,75 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
   }
 
+  function buildGalleryHtml(photos, icon) {
+    if (!photos || photos.length === 0) return `<div class="podium-img-placeholder">${icon}</div>`;
+    if (photos.length === 1) return `<img src="${photos[0]}" style="width:100%;height:200px;object-fit:cover;display:block;" />`;
+    const thumbs = photos.slice(1,4).map(p => `<img src="${p}" style="width:100%;height:100%;object-fit:cover;" />`).join('');
+    return `<div style="display:grid;grid-template-columns:2fr 1fr;height:200px;gap:2px;"><img src="${photos[0]}" style="width:100%;height:100%;object-fit:cover;grid-row:span 2;" /><div style="display:grid;gap:2px;">${thumbs}</div></div>`;
+  }
+
+  function supprimerPodium(idx) {
+    if (!confirm('Supprimer ce podium ?')) return;
+    const data = getData();
+    data.podiums.splice(idx, 1);
+    saveData(data);
+    location.reload();
+  }
+
+  function supprimerParticipation(idx) {
+    if (!confirm('Supprimer cette participation ?')) return;
+    const data = getData();
+    data.participations.splice(idx, 1);
+    saveData(data);
+    location.reload();
+  }
+
   function renderDynamicEntries() {
     const data = getData();
-
-    // Podiums
     const grid = document.getElementById('podiums-grid');
-    data.podiums.forEach(p => {
+    data.podiums.forEach((p, idx) => {
       const card = document.createElement('div');
       card.className = 'podium-card';
       const photos = p.photos || (p.photo ? [p.photo] : []);
-      let imgHtml;
-      if (photos.length === 0) imgHtml = `<div class="podium-img-placeholder">${p.icon}</div>`;
-      else if (photos.length === 1) imgHtml = `<img src="${photos[0]}" style="width:100%;height:200px;object-fit:cover;display:block;" />`;
-      else {
-        const thumbs = photos.slice(1,4).map(ph => `<img src="${ph}" style="width:100%;height:100%;object-fit:cover;" />`).join('');
-        imgHtml = `<div style="display:grid;grid-template-columns:2fr 1fr;height:200px;gap:2px;"><img src="${photos[0]}" style="width:100%;height:100%;object-fit:cover;grid-row:span 2;" /><div style="display:grid;gap:2px;">${thumbs}</div></div>`;
-      }
       card.innerHTML = `
-        ${imgHtml}
+        ${buildGalleryHtml(photos, p.icon)}
         <div class="podium-body">
-          <div class="podium-meta">
-            <span class="podium-sport">${p.sport}</span>
-            <span class="podium-date">${p.date}</span>
-          </div>
+          <div class="podium-meta"><span class="podium-sport">${p.sport}</span><span class="podium-date">${p.date}</span></div>
           <h3 class="podium-title">${p.titre}</h3>
           <p class="podium-desc">${p.desc}</p>
-          <div class="podium-rank">🏆 ${p.rank}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:16px;">
+            <div class="podium-rank" style="margin-top:0;">🏆 ${p.rank}</div>
+            <button onclick="supprimerPodium(${idx})" style="background:rgba(255,60,60,0.12);border:1px solid rgba(255,60,60,0.3);color:#ff6b6b;border-radius:6px;padding:6px 12px;font-size:0.78rem;font-weight:700;cursor:pointer;">🗑️ Supprimer</button>
+          </div>
         </div>`;
       grid.appendChild(card);
     });
 
-    // Participations
     const list = document.getElementById('participations-list');
-    data.participations.forEach(p => {
+    data.participations.forEach((p, idx) => {
       const item = document.createElement('div');
       item.className = 'participation-item';
+      const photos = p.photos || (p.photo ? [p.photo] : []);
+      const thumbHtml = photos.length > 0 ? `<img src="${photos[0]}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />` : '';
       item.innerHTML = `
-        <div class="parti-date">${p.dateLabel}</div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+          ${thumbHtml}
+          <span style="font-size:0.65rem;color:var(--muted);font-weight:700;letter-spacing:1px;">${p.dateLabel}</span>
+        </div>
         <div class="parti-info"><h3>${p.titre}</h3><p>${p.sport} · ${p.desc}</p></div>
-        <span class="parti-badge">${p.rank}</span>`;
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;">
+          <span class="parti-badge">${p.rank}</span>
+          <button onclick="supprimerParticipation(${idx})" style="background:rgba(255,60,60,0.12);border:1px solid rgba(255,60,60,0.3);color:#ff6b6b;border-radius:6px;padding:5px 10px;font-size:0.75rem;font-weight:700;cursor:pointer;">🗑️</button>
+        </div>`;
       list.appendChild(item);
     });
   }
 
+  let submitting = false;
+
   function ajouterResultat() {
+    if (submitting) return;
+    const btn = document.querySelector('.btn-submit');
     const sport = document.getElementById('f-sport').value;
     const date = document.getElementById('f-date').value;
     const titre = document.getElementById('f-titre').value;
@@ -961,6 +986,10 @@
     const desc = document.getElementById('f-desc').value;
 
     if (!sport || !titre || !rank) { alert('Remplis au moins le sport, le titre et le résultat !'); return; }
+
+    submitting = true;
+    btn.disabled = true;
+    btn.textContent = '✅ AJOUTÉ !';
 
     const icons = { 'Running': '🏃', 'Cyclisme': '🚴', 'Triathlon': '🏊' };
     const sportKey = sport.replace(/^[^ ]+ /, '');
@@ -974,54 +1003,49 @@
     const data = getData();
     const entry = { sport: sportKey, icon, titre, rank, desc: desc || 'Belle performance !', date: dateFormatted, dateLabel, photos: [...photosBase64] };
 
-    function buildGallery(photos, icon) {
-      if (!photos || photos.length === 0) return `<div class="podium-img-placeholder">${icon}</div>`;
-      if (photos.length === 1) return `<img src="${photos[0]}" style="width:100%;height:200px;object-fit:cover;display:block;" />`;
-      const thumbs = photos.slice(1).map(p => `<img src="${p}" style="width:100%;height:100%;object-fit:cover;" />`).join('');
-      const moreCount = photos.length > 4 ? `<div style="position:absolute;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:1.4rem;color:#fff;">+${photos.length - 4}</div>` : '';
-      return `
-        <div style="display:grid;grid-template-columns:${photos.length===2?'1fr 1fr':photos.length>=3?'2fr 1fr':'1fr'};grid-template-rows:${photos.length>=3?'120px 80px':'200px'};height:${photos.length>=3?'200px':'200px'};gap:2px;">
-          <img src="${photos[0]}" style="width:100%;height:100%;object-fit:cover;${photos.length>=3?'grid-row:span 2;':''}" />
-          ${photos.length >= 2 ? `<div style="display:grid;gap:2px;position:relative;">${thumbs}${moreCount}</div>` : ''}
-        </div>`;
-    }
-
     if (type.includes('Podium')) {
       data.podiums.push(entry);
+      saveData(data);
+      const newIdx = data.podiums.length - 1;
       const grid = document.getElementById('podiums-grid');
       const card = document.createElement('div');
       card.className = 'podium-card';
       card.innerHTML = `
-        ${buildGallery(photosBase64, icon)}
+        ${buildGalleryHtml(photosBase64, icon)}
         <div class="podium-body">
           <div class="podium-meta"><span class="podium-sport">${sportKey}</span><span class="podium-date">${dateFormatted}</span></div>
           <h3 class="podium-title">${titre}</h3>
           <p class="podium-desc">${desc || 'Belle performance !'}</p>
-          <div class="podium-rank">🏆 ${rank}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:16px;">
+            <div class="podium-rank" style="margin-top:0;">🏆 ${rank}</div>
+            <button onclick="supprimerPodium(${newIdx})" style="background:rgba(255,60,60,0.12);border:1px solid rgba(255,60,60,0.3);color:#ff6b6b;border-radius:6px;padding:6px 12px;font-size:0.78rem;font-weight:700;cursor:pointer;">🗑️ Supprimer</button>
+          </div>
         </div>`;
       grid.appendChild(card);
     } else {
       data.participations.push(entry);
+      saveData(data);
+      const newIdx = data.participations.length - 1;
       const list = document.getElementById('participations-list');
       const item = document.createElement('div');
       item.className = 'participation-item';
-      const thumbHtml = photosBase64.length > 0
-        ? `<img src="${photosBase64[0]}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />`
-        : '';
+      const thumbHtml = photosBase64.length > 0 ? `<img src="${photosBase64[0]}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />` : '';
       item.innerHTML = `
         <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
           ${thumbHtml}
           <span style="font-size:0.65rem;color:var(--muted);font-weight:700;letter-spacing:1px;">${dateLabel}</span>
         </div>
         <div class="parti-info"><h3>${titre}</h3><p>${icon} ${sportKey} · ${desc || ''}</p></div>
-        <span class="parti-badge">${rank}</span>`;
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;">
+          <span class="parti-badge">${rank}</span>
+          <button onclick="supprimerParticipation(${newIdx})" style="background:rgba(255,60,60,0.12);border:1px solid rgba(255,60,60,0.3);color:#ff6b6b;border-radius:6px;padding:5px 10px;font-size:0.75rem;font-weight:700;cursor:pointer;">🗑️</button>
+        </div>`;
       list.appendChild(item);
     }
 
-    saveData(data);
     document.getElementById('modal').classList.add('open');
 
-    // Reset form
+    // Reset
     ['f-sport','f-date','f-titre','f-rank','f-desc'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('f-type').value = 'Podium 🏆';
     document.getElementById('f-photo').value = '';
@@ -1034,6 +1058,12 @@
     zone.querySelector('.upload-text').textContent = 'Clique pour choisir des photos';
     zone.querySelector('.upload-sub').textContent = 'Tu peux sélectionner plusieurs photos à la fois · JPG, PNG, WEBP';
     zone.classList.remove('has-photo');
+
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.textContent = 'AJOUTER MON RÉSULTAT →';
+      submitting = false;
+    }, 2000);
   }
 
   renderDynamicEntries();
