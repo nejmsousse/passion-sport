@@ -473,6 +473,22 @@
   .form-group select option { background: #1a1a1a; }
   .form-group textarea { resize: vertical; min-height: 100px; }
 
+  /* ─── UPLOAD ZONE ─── */
+  .upload-zone {
+    border: 2px dashed rgba(255,107,0,0.35);
+    border-radius: 10px;
+    padding: 28px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    background: rgba(255,107,0,0.03);
+  }
+  .upload-zone:hover { border-color: var(--orange); background: rgba(255,107,0,0.07); }
+  .upload-zone.has-photo { border-color: var(--orange); border-style: solid; }
+  .upload-icon { font-size: 2.2rem; margin-bottom: 8px; }
+  .upload-text { font-weight: 700; font-size: 0.95rem; color: var(--text); }
+  .upload-sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
   .btn-submit {
     width: 100%;
     background: var(--orange);
@@ -793,6 +809,16 @@
         <label>Description</label>
         <textarea id="f-desc" placeholder="Raconte ta course, tes sensations..."></textarea>
       </div>
+      <div class="form-group full">
+        <label>📸 Photo de l'événement (optionnel)</label>
+        <div class="upload-zone" id="upload-zone" onclick="document.getElementById('f-photo').click()">
+          <div class="upload-icon">📷</div>
+          <div class="upload-text">Clique pour choisir une photo</div>
+          <div class="upload-sub">JPG, PNG, WEBP — depuis ton téléphone ou ordinateur</div>
+          <img id="photo-preview" style="display:none; max-width:100%; max-height:220px; border-radius:8px; margin-top:12px; object-fit:cover;" />
+        </div>
+        <input type="file" id="f-photo" accept="image/*" style="display:none" onchange="previewPhoto(this)">
+      </div>
     </div>
     <button class="btn-submit" onclick="ajouterResultat()">AJOUTER MON RÉSULTAT →</button>
   </div>
@@ -815,6 +841,26 @@
 </div>
 
 <script>
+  let photoBase64 = null;
+
+  function previewPhoto(input) {
+    if (!input.files || !input.files[0]) return;
+    const file = input.files[0];
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      photoBase64 = e.target.result;
+      const preview = document.getElementById('photo-preview');
+      preview.src = photoBase64;
+      preview.style.display = 'block';
+      const zone = document.getElementById('upload-zone');
+      zone.querySelector('.upload-icon').textContent = '✅';
+      zone.querySelector('.upload-text').textContent = file.name;
+      zone.querySelector('.upload-sub').textContent = 'Clique pour changer';
+      zone.classList.add('has-photo');
+    };
+    reader.readAsDataURL(file);
+  }
+
   // Counter animation
   function animateCounter(el, target, suffix = '') {
     let start = 0;
@@ -858,8 +904,11 @@
     data.podiums.forEach(p => {
       const card = document.createElement('div');
       card.className = 'podium-card';
+      const imgHtml = p.photo
+        ? `<img src="${p.photo}" style="width:100%;height:200px;object-fit:cover;display:block;" />`
+        : `<div class="podium-img-placeholder">${p.icon}</div>`;
       card.innerHTML = `
-        <div class="podium-img-placeholder">${p.icon}</div>
+        ${imgHtml}
         <div class="podium-body">
           <div class="podium-meta">
             <span class="podium-sport">${p.sport}</span>
@@ -905,15 +954,18 @@
     const dateFormatted = date ? dateObj.toLocaleDateString('fr-FR', {day:'numeric',month:'long',year:'numeric'}) : 'Récent';
 
     const data = getData();
-    const entry = { sport: sportKey, icon, titre, rank, desc: desc || 'Belle performance !', date: dateFormatted, dateLabel };
+    const entry = { sport: sportKey, icon, titre, rank, desc: desc || 'Belle performance !', date: dateFormatted, dateLabel, photo: photoBase64 };
 
     if (type.includes('Podium')) {
       data.podiums.push(entry);
       const grid = document.getElementById('podiums-grid');
       const card = document.createElement('div');
       card.className = 'podium-card';
+      const imgHtml = photoBase64
+        ? `<img src="${photoBase64}" style="width:100%;height:200px;object-fit:cover;display:block;" />`
+        : `<div class="podium-img-placeholder">${icon}</div>`;
       card.innerHTML = `
-        <div class="podium-img-placeholder">${icon}</div>
+        ${imgHtml}
         <div class="podium-body">
           <div class="podium-meta"><span class="podium-sport">${sportKey}</span><span class="podium-date">${dateFormatted}</span></div>
           <h3 class="podium-title">${titre}</h3>
@@ -926,8 +978,11 @@
       const list = document.getElementById('participations-list');
       const item = document.createElement('div');
       item.className = 'participation-item';
+      const thumbHtml = photoBase64
+        ? `<img src="${photoBase64}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />`
+        : `<div class="parti-date">${dateLabel}</div>`;
       item.innerHTML = `
-        <div class="parti-date">${dateLabel}</div>
+        ${photoBase64 ? `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;">${thumbHtml}<span style="font-size:0.65rem;color:var(--muted);font-weight:700;letter-spacing:1px;">${dateLabel}</span></div>` : `<div class="parti-date">${dateLabel}</div>`}
         <div class="parti-info"><h3>${titre}</h3><p>${icon} ${sportKey} · ${desc || ''}</p></div>
         <span class="parti-badge">${rank}</span>`;
       list.appendChild(item);
@@ -939,6 +994,15 @@
     // Reset form
     ['f-sport','f-date','f-titre','f-rank','f-desc'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('f-type').value = 'Podium 🏆';
+    document.getElementById('f-photo').value = '';
+    photoBase64 = null;
+    const preview = document.getElementById('photo-preview');
+    preview.style.display = 'none'; preview.src = '';
+    const zone = document.getElementById('upload-zone');
+    zone.querySelector('.upload-icon').textContent = '📷';
+    zone.querySelector('.upload-text').textContent = 'Clique pour choisir une photo';
+    zone.querySelector('.upload-sub').textContent = 'JPG, PNG, WEBP — depuis ton téléphone ou ordinateur';
+    zone.classList.remove('has-photo');
   }
 
   renderDynamicEntries();
