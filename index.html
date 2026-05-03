@@ -581,6 +581,25 @@
   .modal h3 { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; color: var(--orange); margin-bottom: 12px; }
   .modal p { color: var(--muted); margin-bottom: 24px; }
   .modal-close { background: var(--orange); color: #fff; border: none; border-radius: 8px; padding: 12px 32px; font-family: 'Bebas Neue', sans-serif; font-size: 1.1rem; letter-spacing: 2px; cursor: pointer; }
+
+  /* ─── PHOTO CLICK HINT ─── */
+  .photo-gallery-wrap { position: relative; cursor: zoom-in; }
+  .photo-gallery-wrap::after {
+    content: '🔍 Voir les photos';
+    position: absolute;
+    bottom: 10px; left: 10px;
+    background: rgba(0,0,0,0.7);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .photo-gallery-wrap:hover::after { opacity: 1; }
 </style>
 </head>
 <body>
@@ -841,6 +860,15 @@
   </div>
 </div>
 
+<!-- LIGHTBOX -->
+<div id="lightbox" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.95);z-index:500;align-items:center;justify-content:center;flex-direction:column;" onclick="closeLightbox(event)">
+  <button onclick="closeLightbox()" style="position:absolute;top:20px;right:28px;background:none;border:none;color:#fff;font-size:2.5rem;cursor:pointer;z-index:501;">✕</button>
+  <button onclick="prevPhoto()" style="position:absolute;left:20px;top:50%;transform:translateY(-50%);background:rgba(255,107,0,0.3);border:1px solid var(--orange);color:#fff;font-size:2rem;cursor:pointer;border-radius:8px;padding:8px 16px;z-index:501;">‹</button>
+  <button onclick="nextPhoto()" style="position:absolute;right:20px;top:50%;transform:translateY(-50%);background:rgba(255,107,0,0.3);border:1px solid var(--orange);color:#fff;font-size:2rem;cursor:pointer;border-radius:8px;padding:8px 16px;z-index:501;">›</button>
+  <img id="lightbox-img" src="" style="max-width:90vw;max-height:85vh;object-fit:contain;border-radius:8px;" />
+  <div id="lightbox-counter" style="color:rgba(255,255,255,0.6);font-size:0.85rem;margin-top:12px;font-family:'Barlow',sans-serif;letter-spacing:2px;"></div>
+</div>
+
 <script>
   let photosBase64 = [];
 
@@ -931,11 +959,52 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
   }
 
+  let currentPhotos = [];
+  let currentPhotoIdx = 0;
+
+  function openLightbox(photos, idx) {
+    currentPhotos = photos;
+    currentPhotoIdx = idx;
+    const lb = document.getElementById('lightbox');
+    lb.style.display = 'flex';
+    document.getElementById('lightbox-img').src = photos[idx];
+    document.getElementById('lightbox-counter').textContent = `${idx+1} / ${photos.length}`;
+    document.getElementById('lightbox').querySelector('button:nth-child(2)').style.display = photos.length > 1 ? 'block' : 'none';
+    document.getElementById('lightbox').querySelector('button:nth-child(3)').style.display = photos.length > 1 ? 'block' : 'none';
+  }
+
+  function closeLightbox(e) {
+    if (!e || e.target === document.getElementById('lightbox') || e.target.tagName === 'BUTTON') {
+      document.getElementById('lightbox').style.display = 'none';
+    }
+  }
+
+  function prevPhoto() {
+    currentPhotoIdx = (currentPhotoIdx - 1 + currentPhotos.length) % currentPhotos.length;
+    document.getElementById('lightbox-img').src = currentPhotos[currentPhotoIdx];
+    document.getElementById('lightbox-counter').textContent = `${currentPhotoIdx+1} / ${currentPhotos.length}`;
+  }
+
+  function nextPhoto() {
+    currentPhotoIdx = (currentPhotoIdx + 1) % currentPhotos.length;
+    document.getElementById('lightbox-img').src = currentPhotos[currentPhotoIdx];
+    document.getElementById('lightbox-counter').textContent = `${currentPhotoIdx+1} / ${currentPhotos.length}`;
+  }
+
+  document.addEventListener('keydown', function(e) {
+    const lb = document.getElementById('lightbox');
+    if (lb.style.display === 'none') return;
+    if (e.key === 'ArrowRight') nextPhoto();
+    if (e.key === 'ArrowLeft') prevPhoto();
+    if (e.key === 'Escape') lb.style.display = 'none';
+  });
+
   function buildGalleryHtml(photos, icon) {
     if (!photos || photos.length === 0) return `<div class="podium-img-placeholder">${icon}</div>`;
-    if (photos.length === 1) return `<img src="${photos[0]}" style="width:100%;height:200px;object-fit:cover;display:block;" />`;
-    const thumbs = photos.slice(1,4).map(p => `<img src="${p}" style="width:100%;height:100%;object-fit:cover;" />`).join('');
-    return `<div style="display:grid;grid-template-columns:2fr 1fr;height:200px;gap:2px;"><img src="${photos[0]}" style="width:100%;height:100%;object-fit:cover;grid-row:span 2;" /><div style="display:grid;gap:2px;">${thumbs}</div></div>`;
+    const photosJson = JSON.stringify(photos).replace(/"/g, '&quot;');
+    if (photos.length === 1) return `<div class="photo-gallery-wrap" onclick='openLightbox(${JSON.stringify(photos).replace(/'/g,"\\'")} ,0)'><img src="${photos[0]}" style="width:100%;height:200px;object-fit:cover;display:block;" /></div>`;
+    const thumbs = photos.slice(1,4).map((p,i) => `<img src="${p}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in;" onclick='event.stopPropagation();openLightbox(${JSON.stringify(photos).replace(/'/g,"\\'")} ,${i+1})' />`).join('');
+    return `<div class="photo-gallery-wrap" onclick='openLightbox(${JSON.stringify(photos).replace(/'/g,"\\'")} ,0)'><div style="display:grid;grid-template-columns:2fr 1fr;height:200px;gap:2px;"><img src="${photos[0]}" style="width:100%;height:100%;object-fit:cover;grid-row:span 2;cursor:zoom-in;" /><div style="display:grid;gap:2px;">${thumbs}</div></div></div>`;
   }
 
   function supprimerPodium(idx) {
